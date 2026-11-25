@@ -1,0 +1,15 @@
+#!/bin/sh
+set -e
+RC=/etc/bash.bashrc
+if [ "$1" = "configure" ] && [ -f "$RC" ] && ! grep -q '# >>> befehlshelfer (paket) >>>' "$RC"; then
+    cat >> "$RC" <<'BLOCK'
+
+# >>> befehlshelfer (paket) >>>
+[ -r /usr/share/befehlshelfer/befehlshelfer.sh ] && . /usr/share/befehlshelfer/befehlshelfer.sh
+# <<< befehlshelfer (paket) <<<
+BLOCK
+fi
+if [ "$1" = "configure" ]; then
+    echo "Befehlshelfer installiert – bitte ein neues Terminal-Fenster öffnen."
+fi
+exit 0

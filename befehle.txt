@@ -1,0 +1,136 @@
+# Befehlssammlung für den Befehlshelfer
+# Format:  Befehl ## Was er macht ## Suchwörter
+# Platzhalter: <Name> oder <Name:Vorschlag> – werden beim Ausführen abgefragt.
+# Eigene Befehle bitte NICHT hier eintragen, sondern mit F4 bzw. in
+# ~/.config/befehlshelfer/eigene-befehle.txt (diese Datei wird bei Updates ersetzt).
+
+# --- Ordner & Dateien ---------------------------------------------------------
+ls ## Dateien im Ordner anzeigen ## dateien, ordner, liste, anzeigen, inhalt
+ls -la ## Alle Dateien anzeigen (auch versteckte, mit Details) ## dateien, ordner, versteckt, liste, rechte, größe
+ls -lh ## Dateien mit lesbarer Größe anzeigen ## dateien, größe, groesse, liste
+pwd ## Zeigen, in welchem Ordner ich gerade bin ## ordner, wo, pfad, aktuell
+cd ~ ## Zurück in den Home-Ordner ## ordner, wechseln, home, zuhause, start
+cd .. ## Einen Ordner nach oben ## ordner, wechseln, zurück, hoch, eltern
+cd - ## Zurück in den vorherigen Ordner ## ordner, wechseln, zurück, vorher
+cd <Ordner> ## In einen Ordner wechseln ## ordner, wechseln, gehen, verzeichnis
+cd ~/Schreibtisch ## Zum Schreibtisch wechseln ## ordner, desktop, schreibtisch
+cd ~/Downloads ## Zum Download-Ordner wechseln ## ordner, downloads, heruntergeladen
+mkdir <Neuer Ordner> ## Neuen Ordner anlegen ## ordner, erstellen, anlegen, neu, verzeichnis
+mkdir -p <Pfad> ## Ordner samt Unterordnern anlegen ## ordner, erstellen, unterordner, pfad
+touch <Dateiname> ## Leere Datei anlegen ## datei, erstellen, anlegen, neu
+cp <Quelle> <Ziel> ## Datei kopieren ## kopieren, datei, duplizieren
+cp -r <Quellordner> <Ziel> ## Ordner samt Inhalt kopieren ## kopieren, ordner, backup, sicherung
+mv <Alt> <Neu> ## Datei verschieben oder umbenennen ## verschieben, umbenennen, datei, name
+rm <Datei> ## Datei löschen (ohne Papierkorb!) ## löschen, loeschen, entfernen, datei
+rm -r <Ordner> ## Ordner samt Inhalt löschen (ohne Papierkorb!) ## löschen, loeschen, ordner, entfernen
+rmdir <Ordner> ## Leeren Ordner löschen ## löschen, loeschen, ordner, leer
+gio trash <Datei> ## Datei in den Papierkorb verschieben ## löschen, papierkorb, sicher, mülleimer
+find . -iname "*<Name>*" ## Datei im aktuellen Ordner suchen ## suchen, finden, datei, name
+find ~ -iname "*<Name>*" ## Datei im ganzen Home-Ordner suchen ## suchen, finden, datei, home
+grep -ri "<Text>" . ## Text in allen Dateien im Ordner suchen ## suchen, text, inhalt, finden
+du -sh * ## Größe aller Dateien und Ordner hier anzeigen ## größe, groesse, speicher, ordner, platz
+du -sh <Ordner> ## Größe eines Ordners anzeigen ## größe, groesse, speicher, ordner
+tree -L 2 ## Ordnerstruktur als Baum anzeigen ## ordner, baum, struktur, übersicht
+xdg-open . ## Aktuellen Ordner im Dateimanager öffnen ## öffnen, oeffnen, dateimanager, fenster, ordner
+xdg-open <Datei> ## Datei mit dem passenden Programm öffnen ## öffnen, oeffnen, datei, programm
+
+# --- Dateien ansehen & bearbeiten ---------------------------------------------
+cat <Datei> ## Inhalt einer Datei anzeigen ## anzeigen, lesen, datei, inhalt, text
+less <Datei> ## Datei seitenweise lesen (q = beenden) ## lesen, anzeigen, datei, blättern
+head -n 20 <Datei> ## Die ersten 20 Zeilen anzeigen ## anfang, anzeigen, datei, zeilen
+tail -n 20 <Datei> ## Die letzten 20 Zeilen anzeigen ## ende, anzeigen, datei, zeilen, log
+tail -f <Datei> ## Datei live mitlesen (Strg+C = beenden) ## log, live, mitlesen, protokoll
+nano <Datei> ## Datei im Texteditor bearbeiten (Strg+O speichern, Strg+X beenden) ## bearbeiten, editor, text, ändern
+sudo nano <Datei> ## Systemdatei bearbeiten (Admin) ## bearbeiten, editor, system, admin, root
+wc -l <Datei> ## Zeilen einer Datei zählen ## zählen, zeilen, anzahl
+diff <Datei1> <Datei2> ## Zwei Dateien vergleichen ## vergleichen, unterschied, datei
+
+# --- Rechte -------------------------------------------------------------------
+chmod +x <Datei> ## Datei ausführbar machen (z. B. ein Skript) ## rechte, ausführbar, skript, starten, erlaubnis
+ls -l <Datei> ## Rechte einer Datei anzeigen ## rechte, besitzer, erlaubnis
+sudo chown -R $USER:$USER <Ordner> ## Ordner mir selbst zuweisen ## rechte, besitzer, eigentümer, gehört
+
+# --- Programme & Updates (Mint / Ubuntu / Debian) -----------------------------
+sudo apt update ## Paketliste aktualisieren ## update, aktualisieren, pakete, software
+sudo apt upgrade ## Alle Programme aktualisieren ## update, upgrade, aktualisieren, programme, software
+sudo apt update && sudo apt upgrade -y ## Komplett-Update in einem Schritt ## update, upgrade, aktualisieren, alles
+apt search <Begriff> ## Programm in den Paketquellen suchen ## suchen, programm, installieren, software, paket
+sudo apt install <Programm> ## Programm installieren ## installieren, programm, software, paket
+sudo apt remove <Programm> ## Programm deinstallieren ## deinstallieren, entfernen, programm, löschen
+sudo apt autoremove ## Nicht mehr benötigte Pakete entfernen ## aufräumen, entfernen, pakete, platz
+sudo apt clean ## Heruntergeladene Paketdateien löschen (Platz sparen) ## aufräumen, platz, cache, speicher
+apt list --installed ## Alle installierten Programme anzeigen ## programme, installiert, liste, software
+apt list --upgradable ## Verfügbare Updates anzeigen ## update, aktualisieren, verfügbar
+flatpak update ## Flatpak-Programme aktualisieren ## update, flatpak, aktualisieren
+flatpak list ## Installierte Flatpak-Programme anzeigen ## flatpak, programme, liste
+sudo dpkg -i <Datei.deb> ## .deb-Datei installieren ## installieren, deb, paket, download
+which <Programm> ## Zeigen, wo ein Programm liegt ## programm, pfad, wo, finden
+
+# --- System & Speicher --------------------------------------------------------
+df -h ## Freien Speicherplatz anzeigen ## speicher, platz, festplatte, frei, laufwerk
+free -h ## Arbeitsspeicher (RAM) anzeigen ## ram, speicher, arbeitsspeicher, frei
+uptime ## Wie lange läuft der Rechner schon? ## laufzeit, system, last
+uname -a ## Kernel- und Systeminfo anzeigen ## system, kernel, version, info
+cat /etc/os-release ## Linux-Version anzeigen ## version, system, distribution, mint, ubuntu
+lsblk ## Laufwerke und Partitionen anzeigen ## laufwerke, festplatte, usb, partition, stick
+lsusb ## USB-Geräte anzeigen ## usb, geräte, hardware, stick
+lspci ## Hardware-Komponenten anzeigen ## hardware, grafikkarte, geräte
+inxi -Fxz ## Ausführliche Hardware-Übersicht ## hardware, system, info, übersicht
+sensors ## Temperaturen anzeigen ## temperatur, hitze, cpu, lüfter
+top ## Laufende Programme live anzeigen (q = beenden) ## prozesse, programme, cpu, last, laufen
+htop ## Laufende Programme übersichtlich (q = beenden) ## prozesse, programme, cpu, last, laufen
+ps aux | grep <Programm> ## Prüfen, ob ein Programm läuft ## prozess, läuft, programm, suchen
+kill <PID> ## Programm über seine Nummer (PID) beenden ## beenden, prozess, hängt, abgestürzt
+killall <Programmname> ## Programm über den Namen beenden ## beenden, hängt, abgestürzt, schließen
+journalctl -p 3 -b ## Fehlermeldungen seit dem Start anzeigen ## fehler, log, probleme, protokoll
+systemctl status <Dienst> ## Status eines Dienstes anzeigen ## dienst, service, status, läuft
+sudo systemctl restart <Dienst> ## Dienst neu starten ## dienst, service, neustart
+sudo reboot ## Rechner neu starten ## neustart, reboot, neu starten
+shutdown now ## Rechner sofort ausschalten ## ausschalten, herunterfahren, aus
+date ## Datum und Uhrzeit anzeigen ## datum, uhrzeit, zeit
+cal ## Kalender anzeigen ## kalender, datum, monat
+history ## Zuletzt eingegebene Befehle anzeigen ## verlauf, history, befehle, früher
+clear ## Bildschirm leeren ## leeren, bildschirm, sauber, löschen
+
+# --- Netzwerk & Internet ------------------------------------------------------
+ip a ## Netzwerk & IP-Adresse anzeigen ## netz, netzwerk, ip, adresse, lan, wlan
+hostname -I ## Nur die eigene IP-Adresse anzeigen ## netz, ip, adresse
+curl ifconfig.me ## Öffentliche IP-Adresse anzeigen ## netz, ip, öffentlich, internet, extern
+ping -c 4 google.de ## Internetverbindung testen ## netz, internet, verbindung, test, online
+ping -c 4 <Ziel:google.de> ## Prüfen, ob ein Rechner erreichbar ist ## netz, erreichbar, verbindung, test
+nmcli device wifi list ## WLAN-Netze in der Nähe anzeigen ## wlan, wifi, netz, funk
+nmcli device wifi connect <WLAN-Name> --ask ## Mit einem WLAN verbinden ## wlan, wifi, verbinden, netz
+nmcli connection show ## Gespeicherte Netzwerkverbindungen anzeigen ## netz, wlan, verbindungen
+sudo systemctl restart NetworkManager ## Netzwerk neu starten ## netz, neustart, wlan, internet, problem
+ss -tulpn ## Offene Ports anzeigen ## netz, ports, offen, server, dienst
+traceroute <Ziel:google.de> ## Weg der Daten zum Ziel anzeigen ## netz, route, weg
+nslookup <Domain:google.de> ## Domain in IP-Adresse auflösen ## netz, dns, domain, ip
+wget <URL> ## Datei aus dem Internet herunterladen ## download, herunterladen, internet, datei
+curl -O <URL> ## Datei herunterladen (Alternative) ## download, herunterladen, internet
+ssh <Benutzer@Server> ## Mit einem anderen Rechner verbinden ## ssh, server, fernzugriff, verbinden
+
+# --- Archive ------------------------------------------------------------------
+tar -xzf <Datei.tar.gz> ## .tar.gz-Archiv entpacken ## entpacken, archiv, tar, auspacken
+tar -czf <Archiv.tar.gz> <Ordner> ## Ordner als .tar.gz packen ## packen, archiv, tar, komprimieren, backup
+unzip <Datei.zip> ## ZIP-Datei entpacken ## entpacken, zip, archiv
+zip -r <Archiv.zip> <Ordner> ## Ordner als ZIP packen ## packen, zip, archiv, komprimieren
+
+# --- Benutzer -----------------------------------------------------------------
+whoami ## Zeigen, als wer ich angemeldet bin ## benutzer, name, angemeldet
+passwd ## Eigenes Passwort ändern ## passwort, ändern, sicherheit
+groups ## Meine Benutzergruppen anzeigen ## benutzer, gruppen, rechte
+sudo -i ## Dauerhaft Admin werden (exit = zurück) ## admin, root, sudo
+
+# --- Hilfe --------------------------------------------------------------------
+man <Befehl> ## Handbuch zu einem Befehl lesen (q = beenden) ## hilfe, handbuch, anleitung, erklärung
+<Befehl> --help ## Kurzhilfe zu einem Befehl ## hilfe, optionen, erklärung
+exit ## Terminal schließen ## beenden, schließen, terminal, raus
+
+# --- Git (für Entwickler) -----------------------------------------------------
+git status ## Git: Änderungen im Projekt anzeigen ## git, status, änderungen, projekt
+git pull ## Git: Neueste Version holen ## git, holen, update, projekt
+git add . ## Git: Alle Änderungen vormerken ## git, hinzufügen, vormerken
+git commit -m "<Nachricht>" ## Git: Änderungen speichern (Commit) ## git, speichern, commit
+git push ## Git: Änderungen hochladen ## git, hochladen, push
+git log --oneline -10 ## Git: Die letzten 10 Commits anzeigen ## git, verlauf, log
+git clone <URL> ## Git: Projekt herunterladen ## git, download, herunterladen, klonen
