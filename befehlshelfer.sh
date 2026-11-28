@@ -1,11 +1,13 @@
 # ---------------------------------------------------------------------------
 #  BEFEHLSHELFER – Schnellwahl für Terminal-Befehle (für Linux-Einsteiger)
-#  Version 0.1.0  ·  Lizenz: GPL-3.0
+#  Version 0.2.0  ·  Lizenz: GPL-3.0
 #
 #  Wird automatisch aus ~/.bashrc geladen (siehe install.sh).
 #
-#  Tasten:  F1 Hilfe · F2 An/Aus · F3 Suche · F4 Neuer Befehl · F5 Liste bearbeiten
-#  Befehle: hilfe · suche [wort] · neu · liste · befehlshelfer an|aus|info
+#  Tasten:  F1 Hilfe · F2 An/Aus · F3 Suche · F4 Neu · F5 Liste · F6 Update · F7 Test
+#           F8 Themen · F10 Ende
+#  Befehle: hilfe · suche [wort] · neu · liste · aktualisieren · schnelltest · themen
+#           beenden · befehlshelfer an|aus|info
 #  Schnellwahl: Zahl 1–10 eintippen und Enter drücken
 # ---------------------------------------------------------------------------
 
@@ -15,7 +17,7 @@
 [[ -n $BH_GELADEN ]] && return 0
 BH_GELADEN=1
 
-BH_VERSION="0.1.0"
+BH_VERSION="0.2.0"
 BH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BH_CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/befehlshelfer"
 BH_DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/befehlshelfer"
@@ -29,6 +31,7 @@ BH_START_AN=1          # 1 = beim Öffnen des Terminals einschalten
 BH_TOP=10              # wie viele Lieblingsbefehle angezeigt werden (1–10)
 BH_ANSICHT=voll        # voll = Top-Liste + Tastenleiste · leiste = nur Tastenleiste
 BH_SICHERHEIT=1        # 1 = bei gefährlichen Befehlen nachfragen
+BH_TEST_INTERNET=1     # 1 = Schnelltest (F7) prüft auch die Internetverbindung
 BH_STARTER="ls -la|cd ~|pwd|sudo apt update|sudo apt upgrade|ip a|df -h|free -h|ping -c 4 google.de|clear"
 
 # ---- Ersteinrichtung --------------------------------------------------------
@@ -50,6 +53,10 @@ BH_ANSICHT=voll
 
 # Bei gefährlichen Befehlen (z. B. rm, dd) vorher nachfragen? (1 = ja, 0 = nein)
 BH_SICHERHEIT=1
+
+# Soll der Schnelltest (F7) auch die Internetverbindung prüfen? (1 = ja, 0 = nein)
+# Dabei wird einmal 9.9.9.9 angepingt und debian.org nachgeschlagen – sonst nichts.
+BH_TEST_INTERNET=1
 EOF
     fi
     if [[ ! -f $BH_EIGENE ]]; then
@@ -72,7 +79,7 @@ EOF
         if [[ -r $hf ]]; then
             grep -v -E '^#[0-9]+$|^[[:space:]]*$|	' "$hf" 2>/dev/null \
               | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' \
-              | grep -v -x -E '[0-9]+|suche( .*)?|hilfe|neu|liste|befehlshelfer.*' \
+              | grep -v -x -E '[0-9]+|suche( .*)?|hilfe|neu|liste|aktualisieren|schnelltest|themen|beenden|befehlshelfer.*' \
               | sort | uniq -c | sort -rn | head -n 300 \
               | awk '{ c=$1; sub(/^[ ]*[0-9]+ /, ""); print c "\t" $0 }' > "$BH_STATS"
         else
@@ -190,7 +197,7 @@ __bh_zaehlen() {
     BH_LETZTE_NR=$nr
     cmd=${cmd%"${cmd##*[![:space:]]}"}
     [[ -z $cmd || $cmd == *$'\t'* ]] && return 1
-    [[ $cmd =~ ^([0-9]+|suche( .*)?|hilfe|neu|liste|befehlshelfer.*)$ ]] && return 1
+    [[ $cmd =~ ^([0-9]+|suche( .*)?|hilfe|neu|liste|aktualisieren|schnelltest|themen|beenden|befehlshelfer.*)$ ]] && return 1
     local tmp="$BH_STATS.tmp.$$"
     BH_C="$cmd" awk 'BEGIN { FS = OFS = "\t"; c = ENVIRON["BH_C"] }
         $2 == c { $1 = $1 + 1; f = 1 } { print }
@@ -227,15 +234,17 @@ __bh_cursor() {
 
 __bh_leiste_text() {   # Norton-Commander-Leiste für Breite $1
     local w=$1 i c0 c1 nummer label breite out=""
-    local -a namen=("Hilfe" "Aus" "Suche" "Neu" "Liste" "" "" "" "" "")
-    local anz=10
-    (( w < 95 )) && anz=5          # schmales Fenster: nur die belegten Tasten F1–F5
-    for (( i = 0; i < anz; i++ )); do
-        c0=$(( i * w / anz )); c1=$(( (i + 1) * w / anz ))
+    local -a namen=("Hilfe" "Aus" "Suche" "Neu" "Liste" "Update" "Test" "Themen" "" "Ende")
+    local -a tasten=(0 1 2 3 4 5 6 7 8 9)
+    (( w < 95 )) && tasten=(0 1 2 3 4 5 6 7 9)   # schmales Fenster: freie Taste F9 weglassen
+    local anz=${#tasten[@]} j
+    for (( j = 0; j < anz; j++ )); do
+        i=${tasten[j]}
+        c0=$(( j * w / anz )); c1=$(( (j + 1) * w / anz ))
         nummer="F$(( i + 1 ))"
         breite=$(( c1 - c0 - ${#nummer} ))
         local luecke=""
-        if (( i < anz - 1 && breite - 1 >= ${#namen[i]} )); then breite=$(( breite - 1 )); luecke=" "; fi
+        if (( j < anz - 1 && breite - 1 >= ${#namen[i]} )); then breite=$(( breite - 1 )); luecke=" "; fi
         __bh_pad "${namen[i]}" "$breite"
         out+="${BH_RESET}${BH_FETT}${nummer}${BH_RESET}${BH_BALKEN}${REPLY}${BH_RESET}${luecke}"
     done
@@ -333,7 +342,8 @@ __bh_gefaehrlich() {
     BH_WARNUNG=""
     if   [[ $c =~ [[:space:]\;\&\|]rm[[:space:]] ]];        then BH_WARNUNG="Löscht Dateien endgültig – ohne Papierkorb!"
     elif [[ $c =~ [[:space:]]dd[[:space:]] ]];                then BH_WARNUNG="Schreibt direkt auf Laufwerke – ein Tippfehler kann alles löschen!"
-    elif [[ $c =~ mkfs|wipefs|shred|fdisk|parted ]];          then BH_WARNUNG="Verändert oder löscht Laufwerke/Partitionen!"
+    elif [[ $c =~ mkfs|wipefs|shred|parted ]] || { [[ $c =~ fdisk ]] && [[ ! $c =~ fdisk[[:space:]]+-l ]]; }; then BH_WARNUNG="Verändert oder löscht Festplatten/Partitionen!"
+    elif [[ $c =~ rsync.*--delete ]];                         then BH_WARNUNG="Löscht im Ziel alles, was in der Quelle fehlt!"
     elif [[ $c =~ (chmod|chown)[[:space:]]+-R ]];             then BH_WARNUNG="Ändert Rechte für einen ganzen Ordner samt Inhalt!"
     elif [[ $c =~ apt(-get)?[[:space:]]+(remove|purge|autoremove) ]]; then BH_WARNUNG="Entfernt Programme vom System!"
     elif [[ $c =~ [[:space:]](shutdown|reboot|poweroff|halt)[[:space:]] ]]; then BH_WARNUNG="Fährt den Rechner herunter bzw. startet ihn neu!"
@@ -388,47 +398,77 @@ suche() {
     [[ -z ${wort// /} ]] && return 0
 
     local -a e_cmd=() e_desc=()
-    while IFS=$'\037' read -r c d; do e_cmd+=("$c"); e_desc+=("$d"); done < <(
+    local treffer_art="" c d m
+    while IFS=$'\037' read -r m c d; do treffer_art=$m; e_cmd+=("$c"); e_desc+=("$d"); done < <(
         BH_W="$wort" BH_F1="$BH_BEFEHLE" BH_F2="$BH_EIGENE" BH_F3="$BH_STATS" \
         awk '
         function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
-        function treffer(c, d, k,   i, s, t, cl, kl, dl) {
-            cl = tolower(c); kl = tolower(k); dl = tolower(d); s = 0
-            for (i = 1; i <= nw; i++) {
-                t = 0
-                if (index(cl, w[i])) t = 3; else if (index(kl, w[i])) t = 2; else if (index(dl, w[i])) t = 1
-                if (t == 0) return 0
-                s += t
-            }
+        # Kleinschreibung + Umlaute vereinheitlichen: „Löschen“ = „loeschen“
+        function norm(s) {
+            s = tolower(s)
+            gsub(/ä|Ä/, "ae", s); gsub(/ö|Ö/, "oe", s); gsub(/ü|Ü/, "ue", s); gsub(/ß/, "ss", s)
             return s
         }
-        BEGIN { FS = "\n"; nw = split(tolower(ENVIRON["BH_W"]), w, /[ \t]+/)
-                f1 = ENVIRON["BH_F1"]; f2 = ENVIRON["BH_F2"]; f3 = ENVIRON["BH_F3"] }
+        # Wortstamm: „netzwerke“ -> „netzwerk“, „ordnern“ -> „ordner“
+        function stamm(s) {
+            if (length(s) >= 6 && s ~ /(en|er|es|em)$/) return substr(s, 1, length(s) - 2)
+            if (length(s) >= 5 && s ~ /[ens]$/)        return substr(s, 1, length(s) - 1)
+            return s
+        }
+        function wortanfang(text, wort) { return index(" " text, " " wort) || index("," text, "," wort) || index(", " text, ", " wort) }
+        function punkte(c, d, k, x,   erstes) {
+            erstes = c; sub(/ .*/, "", erstes)
+            if (erstes == x)            return 8      # genau der Befehl, z. B. „ls“
+            if (wortanfang(c, x))       return 5
+            if (wortanfang(k, x))       return 4
+            if (length(x) > 3 && index(c, x)) return 3
+            if (wortanfang(d, x))       return 3
+            if (length(x) <= 3)         return 0      # kurze Wörter nur am Wortanfang („ls“ nicht in „als“)
+            if (index(k, x))            return 2
+            if (index(d, x))            return 1
+            return 0
+        }
+        function bewerten(c, d, k,   i, t, cl, dl, kl) {
+            cl = norm(c); dl = norm(d); kl = norm(k); summe = 0; anzahl = 0
+            for (i = 1; i <= nw; i++) {
+                t = punkte(cl, dl, kl, w[i])
+                if (t == 0 && st[i] != w[i]) { t = punkte(cl, dl, kl, st[i]); if (t > 1) t-- }
+                if (t > 0) { anzahl++; summe += t }
+            }
+        }
+        BEGIN {
+            FS = "\n"; nw = split(norm(ENVIRON["BH_W"]), w, /[ \t]+/)
+            for (i = 1; i <= nw; i++) st[i] = stamm(w[i])
+            f1 = ENVIRON["BH_F1"]; f2 = ENVIRON["BH_F2"]; f3 = ENVIRON["BH_F3"]
+        }
         FILENAME == f1 || FILENAME == f2 {
             if ($0 ~ /^[ \t]*#/ || $0 ~ /^[ \t]*$/) next
             k = split($0, p, / ## /); c = trim(p[1]); d = (k >= 2) ? trim(p[2]) : ""; kw = (k >= 3) ? trim(p[3]) : ""
             if (c == "" || (c in da)) next
-            da[c] = 1; s = treffer(c, d, kw)
-            if (s > 0) print s "\t" (++nr) "\t" c "\t" d
+            da[c] = 1; bewerten(c, d, kw)
+            if (anzahl > 0) print anzahl "\t" summe "\t" (++nr) "\t" c "\t" d
             next
         }
         FILENAME == f3 {
             t = index($0, "\t"); c = substr($0, t + 1)
             if (c == "" || (c in da)) next
-            da[c] = 1; s = treffer(c, "", "")
-            if (s > 0) print s "\t" (++nr + 100000) "\t" c "\t" "(aus deinem Verlauf)"
+            da[c] = 1; bewerten(c, "", "")
+            if (anzahl > 0) print anzahl "\t" summe "\t" (++nr + 100000) "\t" c "\t" "(aus deinem Verlauf)"
         }' "$BH_BEFEHLE" "$BH_EIGENE" "$BH_STATS" 2>/dev/null \
-        | sort -t $'\t' -k1,1nr -k2,2n | head -n 20 | cut -f3,4 | tr '\t' '\037'
+        | sort -t $'\t' -k1,1nr -k2,2nr -k3,3n \
+        | awk -F '\t' -v nw="$(wc -w <<< "$wort")" 'NR == 1 { beste = $1 } $1 == beste && n < 25 { n++; print (($1 < nw) ? "teil" : "voll") "\037" $4 "\037" $5 }'
     )
 
     if (( ${#e_cmd[@]} == 0 )); then
-        echo "  Nichts gefunden für „$wort“. Tipp: kürzeres Wort probieren, z. B. „netz“ statt „netzwerk“."
+        echo "  Nichts gefunden für „$wort“."
+        echo "  Tipp: ein anderes Wort probieren oder mit F8 die Befehle nach Themen durchblättern."
         return 1
     fi
     local cw=0
     for (( i = 0; i < ${#e_cmd[@]}; i++ )); do (( ${#e_cmd[i]} > cw )) && cw=${#e_cmd[i]}; done
     (( cw > 40 )) && cw=40
     printf '\n  %sSuche: %s%s  ·  %d Treffer\n\n' "$BH_FETT" "$wort" "$BH_RESET" "${#e_cmd[@]}"
+    [[ $treffer_art == teil ]] && printf '  %s(Nicht alle Wörter gefunden – hier die besten Teiltreffer.)%s\n\n' "$BH_GRAU" "$BH_RESET"
     for (( i = 0; i < ${#e_cmd[@]}; i++ )); do
         __bh_pad "${e_cmd[i]}" "$cw"
         printf '  %s%2d%s  %s%s%s  %s%s%s\n' "$BH_GELB" $(( i + 1 )) "$BH_RESET" "$BH_FETT" "$REPLY" "$BH_RESET" "$BH_GRAU" "${e_desc[i]}" "$BH_RESET"
@@ -460,17 +500,261 @@ liste() {
     $ed "$BH_EIGENE"
 }
 
+# ---- Paketverwaltung erkennen ---------------------------------------------------
+__bh_paketverwaltung() {
+    if   command -v apt-get >/dev/null 2>&1; then REPLY=apt
+    elif command -v dnf     >/dev/null 2>&1; then REPLY=dnf
+    elif command -v pacman  >/dev/null 2>&1; then REPLY=pacman
+    elif command -v zypper  >/dev/null 2>&1; then REPLY=zypper
+    else REPLY=""; fi
+}
+
+# Auswahlliste anzeigen: Arrays BH_M_TXT (Text) und BH_M_CMD (Befehl), Titel $1
+# Gibt die gewählte Nummer in REPLY zurück (leer = abgebrochen)
+__bh_menue() {   # $1 = Titel, $2 = kompakt (Befehl + Erklärung in einer Zeile)
+    local titel=$1 i nr cw=0
+    printf '\n  %s%s%s\n\n' "$BH_FETT" "$titel" "$BH_RESET"
+    if [[ $2 == kompakt ]]; then
+        for (( i = 0; i < ${#BH_M_CMD[@]}; i++ )); do (( ${#BH_M_CMD[i]} > cw )) && cw=${#BH_M_CMD[i]}; done
+        (( cw > 40 )) && cw=40
+    fi
+    for (( i = 0; i < ${#BH_M_TXT[@]}; i++ )); do
+        if [[ $2 == kompakt ]]; then
+            __bh_pad "${BH_M_CMD[i]}" "$cw"
+            printf '  %s%2d%s  %s%s%s  %s%s%s\n' "$BH_GELB" $(( i + 1 )) "$BH_RESET" "$BH_FETT" "$REPLY" "$BH_RESET" "$BH_GRAU" "${BH_M_TXT[i]}" "$BH_RESET"
+        else
+            printf '  %s%2d%s  %s\n' "$BH_GELB" $(( i + 1 )) "$BH_RESET" "${BH_M_TXT[i]}"
+            [[ -n ${BH_M_CMD[i]} ]] && printf '      %s%s%s\n' "$BH_GRAU" "${BH_M_CMD[i]}" "$BH_RESET"
+        fi
+    done
+    echo
+    read -r -p "  Nummer wählen (Enter = abbrechen): " nr
+    REPLY=""
+    [[ -z $nr ]] && return 1
+    if [[ ! $nr =~ ^[0-9]+$ ]] || (( nr < 1 || nr > ${#BH_M_TXT[@]} )); then
+        echo "  Ungültige Nummer."; return 1
+    fi
+    REPLY=$nr
+}
+
+# ---- F6: Update-Menü -------------------------------------------------------------
+aktualisieren() {
+    local pm extra=""
+    __bh_paketverwaltung; pm=$REPLY
+    command -v flatpak >/dev/null 2>&1 && extra+=" && flatpak update -y"
+    command -v snap    >/dev/null 2>&1 && extra+=" && sudo snap refresh"
+    BH_M_TXT=() BH_M_CMD=()
+    case $pm in
+        apt)
+            BH_M_TXT+=("Nur nachsehen: Paketliste aktualisieren");               BH_M_CMD+=("sudo apt update")
+            BH_M_TXT+=("Verfügbare Updates anzeigen");                            BH_M_CMD+=("apt list --upgradable")
+            BH_M_TXT+=("Alles aktualisieren – mit Nachfrage");                    BH_M_CMD+=("sudo apt update && sudo apt upgrade")
+            BH_M_TXT+=("Alles aktualisieren – ohne Nachfrage (-y)");              BH_M_CMD+=("sudo apt update && sudo apt upgrade -y")
+            [[ -n $extra ]] && { BH_M_TXT+=("Komplett inkl. Flatpak/Snap – ohne Nachfrage"); BH_M_CMD+=("sudo apt update && sudo apt upgrade -y$extra"); }
+            BH_M_TXT+=("Großes System-Upgrade (full-upgrade) – mit Nachfrage");   BH_M_CMD+=("sudo apt update && sudo apt full-upgrade")
+            BH_M_TXT+=("Aufräumen: nicht mehr benötigte Pakete & Downloads");     BH_M_CMD+=("sudo apt autoremove && sudo apt autoclean")
+            BH_M_TXT+=("Reparieren: abgebrochene Installation fortsetzen");       BH_M_CMD+=("sudo dpkg --configure -a && sudo apt --fix-broken install")
+            ;;
+        dnf)
+            BH_M_TXT+=("Verfügbare Updates anzeigen");                            BH_M_CMD+=("dnf check-update")
+            BH_M_TXT+=("Alles aktualisieren – mit Nachfrage");                    BH_M_CMD+=("sudo dnf upgrade")
+            BH_M_TXT+=("Alles aktualisieren – ohne Nachfrage (-y)");              BH_M_CMD+=("sudo dnf upgrade -y")
+            [[ -n $extra ]] && { BH_M_TXT+=("Komplett inkl. Flatpak/Snap – ohne Nachfrage"); BH_M_CMD+=("sudo dnf upgrade -y$extra"); }
+            BH_M_TXT+=("Aufräumen: nicht mehr benötigte Pakete");                 BH_M_CMD+=("sudo dnf autoremove")
+            ;;
+        pacman)
+            BH_M_TXT+=("Alles aktualisieren – mit Nachfrage");                    BH_M_CMD+=("sudo pacman -Syu")
+            BH_M_TXT+=("Alles aktualisieren – ohne Nachfrage (--noconfirm)");     BH_M_CMD+=("sudo pacman -Syu --noconfirm")
+            [[ -n $extra ]] && { BH_M_TXT+=("Komplett inkl. Flatpak/Snap – ohne Nachfrage"); BH_M_CMD+=("sudo pacman -Syu --noconfirm$extra"); }
+            BH_M_TXT+=("Verwaiste Pakete anzeigen");                              BH_M_CMD+=("pacman -Qdt")
+            ;;
+        zypper)
+            BH_M_TXT+=("Verfügbare Updates anzeigen");                            BH_M_CMD+=("sudo zypper refresh && zypper list-updates")
+            BH_M_TXT+=("Alles aktualisieren – mit Nachfrage");                    BH_M_CMD+=("sudo zypper update")
+            BH_M_TXT+=("Alles aktualisieren – ohne Nachfrage (-n)");              BH_M_CMD+=("sudo zypper -n update")
+            [[ -n $extra ]] && { BH_M_TXT+=("Komplett inkl. Flatpak/Snap – ohne Nachfrage"); BH_M_CMD+=("sudo zypper -n update$extra"); }
+            ;;
+        *)
+            [[ -n $extra ]] || { echo "  Keine bekannte Paketverwaltung gefunden (apt, dnf, pacman, zypper)."; return 1; }
+            BH_M_TXT+=("Flatpak/Snap aktualisieren");                             BH_M_CMD+=("${extra# && }")
+            ;;
+    esac
+    __bh_menue "UPDATES  ·  Programme und System aktualisieren" || return 0
+    __bh_ausfuehren "${BH_M_CMD[REPLY - 1]}"
+}
+
+# ---- F7: Schnelltest -------------------------------------------------------------
+__bh_ok()      { __bh_pad "$1" 16; printf '  %s✔%s  %s %s\n' "$BH_GRUEN" "$BH_RESET" "$REPLY" "$2"; }
+__bh_warn()    { __bh_pad "$1" 16; printf '  %s⚠%s  %s %s\n' "$BH_GELB" "$BH_RESET" "$REPLY" "$2"; BH_HINWEISE=$(( BH_HINWEISE + 1 )); }
+__bh_info()    { __bh_pad "$1" 16; printf '  %s·%s  %s %s\n' "$BH_GRAU" "$BH_RESET" "$REPLY" "$2"; }
+
+schnelltest() {
+    BH_HINWEISE=0
+    printf '\n  %sSCHNELLTEST%s  ·  Wie geht es dem Rechner?\n\n' "$BH_FETT" "$BH_RESET"
+
+    # Festplatte (Systempartition)
+    local belegt frei
+    local frei_einheit
+    read -r belegt frei frei_einheit < <(df -hP / 2>/dev/null | awk 'NR == 2 { gsub("%", "", $5); sub(/[KMGT]$/, " &B", $4); print $5, $4 }')
+    frei="$frei${frei_einheit:+ $frei_einheit}"
+    if [[ $belegt =~ ^[0-9]+$ ]]; then
+        if   (( belegt >= 95 )); then __bh_warn "Festplatte" "fast voll: ${belegt} % belegt, nur noch ${frei} frei – F6 → Aufräumen"
+        elif (( belegt >= 85 )); then __bh_warn "Festplatte" "${belegt} % belegt, noch ${frei} frei – bald aufräumen"
+        else __bh_ok "Festplatte" "${belegt} % belegt, noch ${frei} frei"; fi
+    fi
+
+    # Arbeitsspeicher
+    local gesamt verfuegbar
+    read -r gesamt verfuegbar < <(awk '/^MemTotal:/ { t = $2 } /^MemAvailable:/ { a = $2 } END { print t + 0, a + 0 }' /proc/meminfo 2>/dev/null)
+    if (( gesamt > 0 )); then
+        local proz=$(( verfuegbar * 100 / gesamt )) frei_gb
+        frei_gb=$(awk -v a="$verfuegbar" 'BEGIN { printf "%.1f", a / 1048576 }')
+        if (( proz < 10 )); then __bh_warn "Arbeitsspeicher" "knapp: nur ${frei_gb} GB frei (${proz} %)"
+        else __bh_ok "Arbeitsspeicher" "${frei_gb} GB frei (${proz} %)"; fi
+    fi
+
+    # Prozessor-Last
+    local last kerne
+    last=$(cut -d' ' -f1 /proc/loadavg 2>/dev/null); kerne=$(nproc 2>/dev/null || echo 1)
+    if [[ -n $last ]]; then
+        if awk -v l="$last" -v k="$kerne" 'BEGIN { exit !(l > k * 1.5) }'; then
+            __bh_warn "Prozessor" "stark ausgelastet (Last ${last} bei ${kerne} Kernen) – F3 → „prozesse“"
+        else __bh_ok "Prozessor" "Last ${last} bei ${kerne} Kernen"; fi
+    fi
+
+    # Temperatur
+    local t maxt=0 z
+    for z in /sys/class/thermal/thermal_zone*/temp; do
+        [[ -r $z ]] || continue
+        read -r t < "$z" 2>/dev/null || continue
+        [[ $t =~ ^[0-9]+$ ]] && (( t > maxt )) && maxt=$t
+    done
+    if (( maxt > 0 )); then
+        maxt=$(( maxt / 1000 ))
+        if   (( maxt >= 90 )); then __bh_warn "Temperatur" "${maxt} °C – sehr heiß! Lüfter und Staub prüfen"
+        elif (( maxt >= 75 )); then __bh_warn "Temperatur" "${maxt} °C – recht warm"
+        else __bh_ok "Temperatur" "${maxt} °C"; fi
+    fi
+
+    # Akku
+    local akku
+    for z in /sys/class/power_supply/BAT*/capacity; do
+        [[ -r $z ]] || continue
+        read -r akku < "$z"
+        if (( akku < 15 )); then __bh_warn "Akku" "${akku} % – bitte aufladen"; else __bh_ok "Akku" "${akku} %"; fi
+        break
+    done
+
+    # Internet (nur in diesem Test, nur wenn eingeschaltet)
+    if (( BH_TEST_INTERNET )); then
+        if ping -c 1 -W 2 9.9.9.9 >/dev/null 2>&1; then
+            if getent hosts debian.org >/dev/null 2>&1; then __bh_ok "Internet" "verbunden, Namensauflösung (DNS) klappt"
+            else __bh_warn "Internet" "verbunden, aber Namensauflösung (DNS) klappt nicht"; fi
+        else
+            __bh_warn "Internet" "keine Verbindung – WLAN/Kabel prüfen, F3 → „wlan“"
+        fi
+    fi
+
+    # Updates (nur lokale Liste, kein Download)
+    __bh_paketverwaltung
+    if [[ $REPLY == apt ]]; then
+        local anzahl alter=""
+        anzahl=$(apt list --upgradable 2>/dev/null | grep -c 'upgradable\|aktualisierbar')
+        if [[ -f /var/cache/apt/pkgcache.bin ]]; then
+            alter=$(( ( $(date +%s) - $(stat -c %Y /var/cache/apt/pkgcache.bin) ) / 86400 ))
+        fi
+        if (( anzahl > 0 )); then __bh_warn "Updates" "${anzahl} Updates verfügbar – F6 drücken"
+        elif [[ -n $alter ]] && (( alter > 7 )); then __bh_warn "Updates" "Paketliste ist ${alter} Tage alt – F6 → Nur nachsehen"
+        else __bh_ok "Updates" "alles aktuell"; fi
+    fi
+
+    # Neustart nötig?
+    [[ -f /var/run/reboot-required ]] && __bh_warn "Neustart" "nach Updates nötig – bei Gelegenheit neu starten"
+
+    # Fehlgeschlagene Dienste
+    if command -v systemctl >/dev/null 2>&1; then
+        local fehler
+        fehler=$(systemctl --failed --no-legend --plain 2>/dev/null | grep -c .)
+        if (( fehler > 0 )); then __bh_warn "Dienste" "${fehler} Dienst(e) mit Fehler – F3 → „dienste fehler“"
+        else __bh_ok "Dienste" "keine Fehler"; fi
+    fi
+
+    # Laufzeit
+    local lz
+    lz=$(uptime -p 2>/dev/null | sed -e 's/^up //' -e 's/weeks\?/Wo./; s/days\?/Tg./; s/hours\?/Std./; s/minutes\?/Min./g')
+    [[ -n $lz ]] && __bh_info "Läuft seit" "$lz"
+
+    echo
+    if (( BH_HINWEISE == 0 )); then
+        printf '  %sAlles in Ordnung.%s\n\n' "$BH_GRUEN" "$BH_RESET"
+    else
+        printf '  %s%d Hinweis(e)%s – siehe oben.\n\n' "$BH_GELB" "$BH_HINWEISE" "$BH_RESET"
+    fi
+}
+
+# ---- F8: Befehle nach Themen ------------------------------------------------------
+themen() {
+    local -a t_name=() t_anz=()
+    local n a
+    while IFS=$'\037' read -r n a; do t_name+=("$n"); t_anz+=("$a"); done < <(
+        BH_F1="$BH_BEFEHLE" BH_F2="$BH_EIGENE" awk '
+        BEGIN { f1 = ENVIRON["BH_F1"]; f2 = ENVIRON["BH_F2"] }
+        FILENAME == f1 && /^# --- / { s = $0; sub(/^# --- /, "", s); sub(/ -+[ \t]*$/, "", s); nt++; name[nt] = s; next }
+        /^[ \t]*#/ || /^[ \t]*$/ { next }
+        FILENAME == f1 && nt > 0 { anz[nt]++ ; next }
+        FILENAME == f2 { eig++ }
+        END {
+            if (eig > 0) print "Meine eigenen Befehle\037" eig
+            for (i = 1; i <= nt; i++) if (anz[i] > 0) print name[i] "\037" anz[i]
+        }' "$BH_BEFEHLE" "$BH_EIGENE" 2>/dev/null
+    )
+    (( ${#t_name[@]} == 0 )) && { echo "  Keine Themen gefunden."; return 1; }
+
+    BH_M_TXT=() BH_M_CMD=()
+    local i
+    for (( i = 0; i < ${#t_name[@]}; i++ )); do BH_M_TXT+=("${t_name[i]}  ${BH_GRAU}(${t_anz[i]})${BH_RESET}"); BH_M_CMD+=(""); done
+    __bh_menue "THEMEN  ·  Befehle nach Bereichen" || return 0
+    local thema=${t_name[REPLY - 1]}
+
+    BH_M_TXT=() BH_M_CMD=()
+    local c d
+    while IFS=$'\037' read -r c d; do BH_M_CMD+=("$c"); BH_M_TXT+=("$d"); done < <(
+        BH_T="$thema" BH_F1="$BH_BEFEHLE" BH_F2="$BH_EIGENE" awk '
+        function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
+        BEGIN { t = ENVIRON["BH_T"]; f1 = ENVIRON["BH_F1"]; f2 = ENVIRON["BH_F2"]; eigen = (t == "Meine eigenen Befehle") }
+        FILENAME == f1 && /^# --- / { s = $0; sub(/^# --- /, "", s); sub(/ -+[ \t]*$/, "", s); aktiv = (s == t); next }
+        /^[ \t]*#/ || /^[ \t]*$/ { next }
+        (FILENAME == f1 && aktiv && !eigen) || (FILENAME == f2 && eigen) {
+            k = split($0, p, / ## /); print trim(p[1]) "\037" ((k >= 2) ? trim(p[2]) : "")
+        }' "$BH_BEFEHLE" "$BH_EIGENE" 2>/dev/null
+    )
+    __bh_menue "$thema" kompakt || return 0
+    __bh_ausfuehren "${BH_M_CMD[REPLY - 1]}"
+}
+
+# ---- F10: Terminal beenden -----------------------------------------------------------
+beenden() {
+    local a
+    read -r -n 1 -p "  Terminal wirklich schließen? [j = ja / N = nein] " a; echo
+    [[ $a == [jJyY] ]] && builtin exit
+    return 0
+}
+
 hilfe() {
     cat <<EOF
 
   ${BH_FETT}BEFEHLSHELFER ${BH_VERSION}${BH_RESET} – Schnellwahl für Terminal-Befehle
 
   ${BH_GELB}Zahl + Enter${BH_RESET}   Befehl aus der Top-Liste ausführen (z. B. 3 und Enter)
-  ${BH_GELB}F1${BH_RESET}  hilfe       Diese Hilfe anzeigen
-  ${BH_GELB}F2${BH_RESET}             Befehlshelfer ein- und ausschalten
-  ${BH_GELB}F3${BH_RESET}  suche       Befehle nach Stichwort suchen (z. B. „wlan“, „speicher“)
-  ${BH_GELB}F4${BH_RESET}  neu         Eigenen Befehl hinzufügen
-  ${BH_GELB}F5${BH_RESET}  liste       Eigene Befehle bearbeiten
+  ${BH_GELB}F1${BH_RESET}  hilfe          Diese Hilfe anzeigen
+  ${BH_GELB}F2${BH_RESET}                 Befehlshelfer ein- und ausschalten
+  ${BH_GELB}F3${BH_RESET}  suche          Befehle suchen (z. B. „wlan“, „festplatte“, „ls“)
+  ${BH_GELB}F4${BH_RESET}  neu            Eigenen Befehl hinzufügen
+  ${BH_GELB}F5${BH_RESET}  liste          Eigene Befehle bearbeiten
+  ${BH_GELB}F6${BH_RESET}  aktualisieren  Updates – mit oder ohne Nachfrage, Aufräumen
+  ${BH_GELB}F7${BH_RESET}  schnelltest    Kurzer Check: Festplatte, Speicher, Internet, Updates …
+  ${BH_GELB}F8${BH_RESET}  themen         Befehle nach Bereichen durchblättern
+  ${BH_GELB}F10${BH_RESET} beenden        Terminal schließen
 
   Die Top-Liste lernt mit: Was du oft benutzt, rutscht nach oben.
   Gefährliche Befehle (z. B. rm, dd) werden vorher nachgefragt.
@@ -478,9 +762,10 @@ hilfe() {
   Einstellungen:     ${BH_GRAU}$BH_CONF${BH_RESET}
   Eigene Befehle:    ${BH_GRAU}$BH_EIGENE${BH_RESET}
 
-  Reagiert eine F-Taste nicht, benutzt sie evtl. das Terminal selbst
-  (z. B. F1 = Terminal-Hilfe). Dann einfach das Wort eintippen:
-  hilfe, suche, neu, liste  –  oder:  befehlshelfer an / befehlshelfer aus
+  Reagiert eine F-Taste nicht, benutzt sie das Terminal selbst
+  (F1 = Terminal-Hilfe, F10 = Terminal-Menü). Dann das Wort eintippen
+  oder das Kürzel in den Einstellungen des Terminals abschalten.
+  Ein-/Ausschalten geht auch mit:  befehlshelfer an / befehlshelfer aus
 
 EOF
 }
@@ -514,6 +799,10 @@ __bh_tasten() {
     for k in '\eOR' '\e[13~' '\e[[C'; do bind "\"$k\": \"\\C-a\\C-ksuche\\C-m\"" 2>/dev/null; done
     for k in '\eOS' '\e[14~' '\e[[D'; do bind "\"$k\": \"\\C-a\\C-kneu\\C-m\"" 2>/dev/null; done
     for k in '\e[15~' '\e[[E';        do bind "\"$k\": \"\\C-a\\C-kliste\\C-m\"" 2>/dev/null; done
+    for k in '\e[17~';                do bind "\"$k\": \"\\C-a\\C-kaktualisieren\\C-m\"" 2>/dev/null; done
+    for k in '\e[18~';                do bind "\"$k\": \"\\C-a\\C-kschnelltest\\C-m\"" 2>/dev/null; done
+    for k in '\e[19~';                do bind "\"$k\": \"\\C-a\\C-kthemen\\C-m\"" 2>/dev/null; done
+    for k in '\e[21~';                do bind "\"$k\": \"\\C-a\\C-kbeenden\\C-m\"" 2>/dev/null; done
 }
 
 # ---- Start --------------------------------------------------------------------
@@ -521,7 +810,7 @@ __bh_einrichten
 __bh_tasten
 
 # Interne Eingaben nicht im Verlauf speichern
-HISTIGNORE="${HISTIGNORE:+$HISTIGNORE:}[1-9]:10:suche:suche *:hilfe:neu:liste:befehlshelfer*"
+HISTIGNORE="${HISTIGNORE:+$HISTIGNORE:}[1-9]:10:suche:suche *:hilfe:neu:liste:aktualisieren:schnelltest:themen:beenden:befehlshelfer*"
 
 # In PROMPT_COMMAND einhängen (als letztes, damit die Leiste zuletzt gezeichnet wird)
 __bh_pc=${PROMPT_COMMAND}
