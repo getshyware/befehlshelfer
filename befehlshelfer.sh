@@ -1,6 +1,6 @@
 # ---------------------------------------------------------------------------
 #  BEFEHLSHELFER – Schnellwahl für Terminal-Befehle (für Linux-Einsteiger)
-#  Version 0.2.0  ·  Lizenz: GPL-3.0
+#  Version 0.2.1  ·  Lizenz: GPL-3.0
 #
 #  Wird automatisch aus ~/.bashrc geladen (siehe install.sh).
 #
@@ -17,7 +17,7 @@
 [[ -n $BH_GELADEN ]] && return 0
 BH_GELADEN=1
 
-BH_VERSION="0.2.0"
+BH_VERSION="0.2.1"
 BH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BH_CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/befehlshelfer"
 BH_DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/befehlshelfer"
@@ -490,13 +490,92 @@ neu() {
     read -e -r -p "  Was macht er? (kurz): " d
     read -e -r -p "  Suchwörter (optional, mit Komma): " k
     printf '%s ## %s ## %s\n' "$c" "$d" "$k" >> "$BH_EIGENE"
-    echo "  ${BH_GRUEN}Gespeichert.${BH_RESET} Du findest ihn jetzt mit F3 (Suche)."
+    echo "  ${BH_GRUEN}Gespeichert.${BH_RESET} Du findest ihn jetzt mit F3 (Suche) und F5 (Liste)."
     echo "  Tipp: Platzhalter wie <Ordner> oder <Ziel:google.de> werden beim Ausführen abgefragt."
 }
 
+# ---- F5: Eigene Befehle verwalten (ohne Editor) ---------------------------------------
+__bh_eigene_lesen() {   # -> Arrays BH_E_NR (Zeilennummer), BH_E_CMD, BH_E_DESC, BH_E_KW
+    BH_E_NR=() BH_E_CMD=() BH_E_DESC=() BH_E_KW=()
+    local nr c d k
+    while IFS=$'\037' read -r nr c d k; do
+        BH_E_NR+=("$nr"); BH_E_CMD+=("$c"); BH_E_DESC+=("$d"); BH_E_KW+=("$k")
+    done < <(awk '
+        function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
+        /^[ \t]*#/ || /^[ \t]*$/ { next }
+        { n = split($0, p, / ## /); print NR "\037" trim(p[1]) "\037" ((n >= 2) ? trim(p[2]) : "") "\037" ((n >= 3) ? trim(p[3]) : "") }
+    ' "$BH_EIGENE" 2>/dev/null)
+}
+
+__bh_zeile_ersetzen() {   # $1 = Zeilennummer, $2 = neuer Inhalt (leer = Zeile löschen)
+    local tmp="$BH_EIGENE.tmp.$$"
+    BH_Z="$1" BH_NEU="$2" awk 'BEGIN { z = ENVIRON["BH_Z"] + 0; neu = ENVIRON["BH_NEU"] }
+        NR == z { if (neu != "") print neu; next } { print }' "$BH_EIGENE" > "$tmp" && mv -f "$tmp" "$BH_EIGENE"
+}
+
 liste() {
+    local wahl i cw taste c d k
+    while :; do
+        __bh_eigene_lesen
+        printf '\n  %sMEINE EIGENEN BEFEHLE%s\n\n' "$BH_FETT" "$BH_RESET"
+        if (( ${#BH_E_CMD[@]} == 0 )); then
+            echo "  Du hast noch keine eigenen Befehle."
+            echo
+            read -r -n 1 -p "  n = jetzt einen hinzufügen · Enter = zurück  " taste; echo
+            [[ $taste == [nN] ]] && neu
+            return 0
+        fi
+        cw=0
+        for (( i = 0; i < ${#BH_E_CMD[@]}; i++ )); do (( ${#BH_E_CMD[i]} > cw )) && cw=${#BH_E_CMD[i]}; done
+        (( cw > 40 )) && cw=40
+        for (( i = 0; i < ${#BH_E_CMD[@]}; i++ )); do
+            __bh_pad "${BH_E_CMD[i]}" "$cw"
+            printf '  %s%2d%s  %s%s%s  %s%s%s\n' "$BH_GELB" $(( i + 1 )) "$BH_RESET" "$BH_FETT" "$REPLY" "$BH_RESET" "$BH_GRAU" "${BH_E_DESC[i]}" "$BH_RESET"
+        done
+        echo
+        printf '  %sNummer%s = auswählen · %sn%s = neuer Befehl · %se%s = im Editor öffnen · %sEnter%s = zurück\n' \
+            "$BH_GELB" "$BH_RESET" "$BH_GELB" "$BH_RESET" "$BH_GELB" "$BH_RESET" "$BH_GELB" "$BH_RESET"
+        read -r -p "  › " wahl
+        case $wahl in
+            "")    return 0 ;;
+            n|N)   neu; continue ;;
+            e|E)   __bh_editor; continue ;;
+        esac
+        if [[ ! $wahl =~ ^[0-9]+$ ]] || (( wahl < 1 || wahl > ${#BH_E_CMD[@]} )); then
+            echo "  Ungültige Eingabe."; continue
+        fi
+        i=$(( wahl - 1 ))
+        printf '\n  %s%s%s\n  %s%s%s\n\n' "$BH_FETT" "${BH_E_CMD[i]}" "$BH_RESET" "$BH_GRAU" "${BH_E_DESC[i]}" "$BH_RESET"
+        read -r -n 1 -p "  a = ausführen · b = bearbeiten · l = löschen · Enter = zurück  " taste; echo
+        case $taste in
+            a|A)
+                __bh_ausfuehren "${BH_E_CMD[i]}"; return ;;
+            b|B)
+                echo "  Text ändern und Enter drücken (Pfeiltasten zum Bewegen):"
+                read -e -r -p "  Befehl: "        -i "${BH_E_CMD[i]}"  c || continue
+                [[ -z $c ]] && { echo "  Leer gelassen – nichts geändert."; continue; }
+                read -e -r -p "  Was macht er? "  -i "${BH_E_DESC[i]}" d
+                read -e -r -p "  Suchwörter: "    -i "${BH_E_KW[i]}"   k
+                __bh_zeile_ersetzen "${BH_E_NR[i]}" "$c ## $d ## $k"
+                echo "  ${BH_GRUEN}Geändert.${BH_RESET}" ;;
+            l|L)
+                read -r -n 1 -p "  „${BH_E_CMD[i]}“ wirklich aus deiner Liste löschen? [j/N] " taste; echo
+                if [[ $taste == [jJyY] ]]; then
+                    __bh_zeile_ersetzen "${BH_E_NR[i]}" ""
+                    echo "  ${BH_GRUEN}Gelöscht.${BH_RESET}"
+                fi ;;
+        esac
+    done
+}
+
+__bh_editor() {   # Für Profis: Datei direkt im Editor öffnen
     local ed=${VISUAL:-${EDITOR:-nano}}
     command -v "${ed%% *}" >/dev/null 2>&1 || ed=nano
+    if [[ ${ed%% *} == nano ]]; then
+        printf '\n  %snano:%s  Speichern = %sStrg+O%s, dann Enter  ·  Beenden = %sStrg+X%s\n' \
+            "$BH_FETT" "$BH_RESET" "$BH_GELB" "$BH_RESET" "$BH_GELB" "$BH_RESET"
+        read -r -n 1 -s -p "  Weiter mit einer beliebigen Taste …"; echo
+    fi
     $ed "$BH_EIGENE"
 }
 
@@ -750,7 +829,7 @@ hilfe() {
   ${BH_GELB}F2${BH_RESET}                 Befehlshelfer ein- und ausschalten
   ${BH_GELB}F3${BH_RESET}  suche          Befehle suchen (z. B. „wlan“, „festplatte“, „ls“)
   ${BH_GELB}F4${BH_RESET}  neu            Eigenen Befehl hinzufügen
-  ${BH_GELB}F5${BH_RESET}  liste          Eigene Befehle bearbeiten
+  ${BH_GELB}F5${BH_RESET}  liste          Eigene Befehle ansehen, ausführen, ändern, löschen
   ${BH_GELB}F6${BH_RESET}  aktualisieren  Updates – mit oder ohne Nachfrage, Aufräumen
   ${BH_GELB}F7${BH_RESET}  schnelltest    Kurzer Check: Festplatte, Speicher, Internet, Updates …
   ${BH_GELB}F8${BH_RESET}  themen         Befehle nach Bereichen durchblättern

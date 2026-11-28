@@ -30,7 +30,7 @@ Danach ein **neues** Terminal-Fenster öffnen. Admin-Rechte sind nicht nötig.
 | **F2** | Befehlshelfer ein- und ausschalten |
 | **F3** · `suche` | Befehle suchen, z. B. „wlan“, „festplatte voll“, „ordner löschen“ oder „ls“ |
 | **F4** · `neu` | Eigenen Befehl hinzufügen |
-| **F5** · `liste` | Eigene Befehle im Editor bearbeiten |
+| **F5** · `liste` | Eigene Befehle als Liste: ausführen, ändern, löschen – ohne Editor (für Profis auch im Editor) |
 | **F6** · `aktualisieren` | Update-Menü: nur nachsehen, mit oder ohne Nachfrage (`-y`), inkl. Flatpak/Snap, Aufräumen, Reparieren |
 | **F7** · `schnelltest` | Kurzer Check: Festplatte, Arbeitsspeicher, Prozessor, Temperatur, Akku, Internet, Updates, Dienste |
 | **F8** · `themen` | Über 200 Befehle nach 14 Bereichen durchblättern |
@@ -98,6 +98,8 @@ Die Befehlssammlung ist auf Mint/Ubuntu/Debian (apt) ausgerichtet.
 GPL-3.0 – siehe [LICENSE](LICENSE). Ein Projekt von [Shyware](https://getshyware.com/) – freie Software, die Sie nicht beobachtet.
 
 ## Änderungen
+
+**0.2.1** – F5 zeigt die eigenen Befehle als nummerierte Liste: auswählen, dann ausführen, bearbeiten oder löschen – ganz ohne Texteditor. Der Editor (nano) ist nur noch eine Option mit Tastenhinweis.
 
 **0.2.0** – F6 Update-Menü (mit/ohne Nachfrage, Flatpak/Snap, Aufräumen, Reparieren; apt, dnf, pacman, zypper) · F7 Schnelltest · F8 Befehle nach Themen · F10 Terminal beenden · bessere Suche (Umlaute, Wortformen, Teiltreffer, Befehlsvarianten) · Befehlssammlung von 111 auf über 200 Befehle erweitert, neuer Bereich „Laufwerke & Festplatten“
 
