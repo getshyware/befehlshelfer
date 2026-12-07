@@ -99,6 +99,8 @@ GPL-3.0 – siehe [LICENSE](LICENSE). Ein Projekt von [Shyware](https://getshywa
 
 ## Änderungen
 
+**0.2.2** – Passt sich der Fenstergröße an: Listen brechen die Erklärung in ihrer eigenen Spalte um, lange Befehle bekommen eine eigene Zeile, die Leiste verteilt den Platz nach Wortlänge. Beim Ziehen am Fenster wird sofort neu gezeichnet. Genauere Passwort-Hinweise: sudo (inkl. „Passwort noch gemerkt“), passwd, neuer Benutzer, ssh, SSH-Schlüssel, WLAN, Passwort-Fenster, GitHub-Token.
+
 **0.2.1** – F5 zeigt die eigenen Befehle als nummerierte Liste: auswählen, dann ausführen, bearbeiten oder löschen – ganz ohne Texteditor. Der Editor (nano) ist nur noch eine Option mit Tastenhinweis.
 
 **0.2.0** – F6 Update-Menü (mit/ohne Nachfrage, Flatpak/Snap, Aufräumen, Reparieren; apt, dnf, pacman, zypper) · F7 Schnelltest · F8 Befehle nach Themen · F10 Terminal beenden · bessere Suche (Umlaute, Wortformen, Teiltreffer, Befehlsvarianten) · Befehlssammlung von 111 auf über 200 Befehle erweitert, neuer Bereich „Laufwerke & Festplatten“

@@ -1,6 +1,6 @@
 # ---------------------------------------------------------------------------
 #  BEFEHLSHELFER – Schnellwahl für Terminal-Befehle (für Linux-Einsteiger)
-#  Version 0.2.1  ·  Lizenz: GPL-3.0
+#  Version 0.2.2  ·  Lizenz: GPL-3.0
 #
 #  Wird automatisch aus ~/.bashrc geladen (siehe install.sh).
 #
@@ -17,7 +17,7 @@
 [[ -n $BH_GELADEN ]] && return 0
 BH_GELADEN=1
 
-BH_VERSION="0.2.1"
+BH_VERSION="0.2.2"
 BH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BH_CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/befehlshelfer"
 BH_DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/befehlshelfer"
@@ -216,12 +216,90 @@ __bh_aliase_setzen() {
 }
 
 # ---- Zeichnen ----------------------------------------------------------------
-__bh_groesse() {
-    BH_L=$LINES BH_C=$COLUMNS
-    if [[ -z $BH_L || -z $BH_C ]]; then
-        read -r BH_L BH_C < <(stty size 2>/dev/null)
-    fi
+__bh_groesse() {   # aktuelle Größe direkt vom Terminal (stimmt auch gleich nach dem Ziehen am Fenster)
+    BH_L="" BH_C=""
+    read -r BH_L BH_C < <(stty size 2>/dev/null </dev/tty)
+    [[ $BH_L =~ ^[0-9]+$ && $BH_C =~ ^[0-9]+$ ]] || { BH_L=$LINES BH_C=$COLUMNS; }
     [[ $BH_L =~ ^[0-9]+$ && $BH_C =~ ^[0-9]+$ ]]
+}
+
+# ---- Listen passend zur Fensterbreite ausgeben ------------------------------------
+# Text an Wortgrenzen in Zeilen von höchstens $2 Zeichen umbrechen -> Array BH_ZEILEN
+__bh_umbrechen() {
+    local w=$2 zeile="" wort
+    local -a woerter
+    BH_ZEILEN=()
+    (( w < 8 )) && w=8
+    read -r -a woerter <<< "$1"
+    for wort in "${woerter[@]}"; do
+        while (( ${#wort} > w )); do                 # überlanges Wort hart teilen
+            [[ -n $zeile ]] && { BH_ZEILEN+=("$zeile"); zeile=""; }
+            BH_ZEILEN+=("${wort:0:w}"); wort=${wort:w}
+        done
+        if [[ -z $zeile ]]; then zeile=$wort
+        elif (( ${#zeile} + 1 + ${#wort} <= w )); then zeile+=" $wort"
+        else BH_ZEILEN+=("$zeile"); zeile=$wort; fi
+    done
+    [[ -n $zeile || ${#BH_ZEILEN[@]} -eq 0 ]] && BH_ZEILEN+=("$zeile")
+}
+
+# Text auf höchstens $2 Zeichen kürzen (mit …) -> REPLY
+__bh_kuerzen() {
+    if (( ${#1} > $2 )); then REPLY="${1:0:$2-1}…"; else REPLY=$1; fi
+}
+
+# Breite der Befehls-Spalte für eine Liste: $@ = Befehle -> BH_CW (setzt auch BH_BREITE)
+__bh_spalte() {
+    local c max=0
+    __bh_groesse; BH_BREITE=${BH_C:-80}
+    for c in "$@"; do (( ${#c} > max )) && max=${#c}; done
+    local grenze=$(( (BH_BREITE - 8) * 45 / 100 ))
+    (( grenze > 40 )) && grenze=40
+    (( grenze < 12 )) && grenze=12
+    if (( max > grenze )); then                   # die meisten Befehle sollen nebeneinander passen
+        local -a laengen=() ; local n=0 l
+        for c in "$@"; do (( ${#c} <= grenze )) && laengen+=("${#c}"); done
+        max=0; for l in "${laengen[@]}"; do (( l > max )) && max=$l; done
+        (( max == 0 )) && max=$grenze
+    fi
+    BH_CW=$(( max < grenze ? max : grenze ))
+}
+
+# Eine Listenzeile: Nummer, Befehl, Erklärung – die Erklärung bricht in ihrer Spalte um.
+# $1 = Nummer, $2 = Befehl, $3 = Erklärung (Breite der Befehls-Spalte vorher mit __bh_spalte)
+__bh_listenzeile() {
+    local nr=$1 cmd=$2 desc=$3 i
+    local spalte=$(( 6 + BH_CW + 2 )) rest=$(( BH_BREITE - 6 - BH_CW - 2 - 1 ))
+    if (( rest >= 18 )); then
+        __bh_umbrechen "$desc" "$rest"
+        if (( ${#cmd} > BH_CW )); then             # langer Befehl: ganz zeigen, Erklärung darunter
+            __bh_kuerzen "$cmd" $(( BH_BREITE - 7 ))
+            printf '  %s%2d%s  %s%s%s\n' "$BH_GELB" "$nr" "$BH_RESET" "$BH_FETT" "$REPLY" "$BH_RESET"
+            i=0
+        else
+            __bh_pad "$cmd" "$BH_CW"
+            printf '  %s%2d%s  %s%s%s  %s%s%s\n' "$BH_GELB" "$nr" "$BH_RESET" "$BH_FETT" "$REPLY" "$BH_RESET" "$BH_GRAU" "${BH_ZEILEN[0]}" "$BH_RESET"
+            i=1
+        fi
+        for (( ; i < ${#BH_ZEILEN[@]}; i++ )); do
+            printf '%*s%s%s%s\n' "$spalte" '' "$BH_GRAU" "${BH_ZEILEN[i]}" "$BH_RESET"
+        done
+    else                                               # sehr schmal: Erklärung unter den Befehl
+        __bh_kuerzen "$cmd" $(( BH_BREITE - 7 ))
+        printf '  %s%2d%s  %s%s%s\n' "$BH_GELB" "$nr" "$BH_RESET" "$BH_FETT" "$REPLY" "$BH_RESET"
+        __bh_umbrechen "$desc" $(( BH_BREITE - 9 ))
+        for (( i = 0; i < ${#BH_ZEILEN[@]}; i++ )); do
+            [[ -n ${BH_ZEILEN[i]} ]] && printf '      %s%s%s\n' "$BH_GRAU" "${BH_ZEILEN[i]}" "$BH_RESET"
+        done
+    fi
+}
+
+# Eingerückten Text umbrochen ausgeben: $1 = Einrückung, $2 = Text, $3 = Farbe
+__bh_absatz() {
+    local i
+    __bh_groesse
+    __bh_umbrechen "$2" $(( ${BH_C:-80} - $1 - 1 ))
+    for (( i = 0; i < ${#BH_ZEILEN[@]}; i++ )); do printf '%*s%s%s%s\n' "$1" '' "$3" "${BH_ZEILEN[i]}" "$BH_RESET"; done
 }
 
 # Cursorposition abfragen -> BH_ROW, BH_COL
@@ -233,20 +311,36 @@ __bh_cursor() {
 }
 
 __bh_leiste_text() {   # Norton-Commander-Leiste für Breite $1
-    local w=$1 i c0 c1 nummer label breite out=""
+    local w=$1 i j k out=""
     local -a namen=("Hilfe" "Aus" "Suche" "Neu" "Liste" "Update" "Test" "Themen" "" "Ende")
-    local -a tasten=(0 1 2 3 4 5 6 7 8 9)
-    (( w < 95 )) && tasten=(0 1 2 3 4 5 6 7 9)   # schmales Fenster: freie Taste F9 weglassen
-    local anz=${#tasten[@]} j
+    local -a tasten=(0 1 2 3 4 5 6 7 9)              # F9 ist frei – nur zeigen, wenn Platz ist
+    (( w >= 100 )) && tasten=(0 1 2 3 4 5 6 7 8 9)
+    local anz=${#tasten[@]} luecke=1 nummern=0 summe=0
+    local -a lw=()
     for (( j = 0; j < anz; j++ )); do
         i=${tasten[j]}
-        c0=$(( j * w / anz )); c1=$(( (j + 1) * w / anz ))
-        nummer="F$(( i + 1 ))"
-        breite=$(( c1 - c0 - ${#nummer} ))
-        local luecke=""
-        if (( j < anz - 1 && breite - 1 >= ${#namen[i]} )); then breite=$(( breite - 1 )); luecke=" "; fi
-        __bh_pad "${namen[i]}" "$breite"
-        out+="${BH_RESET}${BH_FETT}${nummer}${BH_RESET}${BH_BALKEN}${REPLY}${BH_RESET}${luecke}"
+        lw[j]=${#namen[i]}; (( lw[j] == 0 )) && lw[j]=4
+        nummern=$(( nummern + ${#i} + 1 + (i == 9 ? 1 : 0) ))   # „F“ + Ziffer(n)
+        summe=$(( summe + lw[j] ))
+    done
+    local gesamt=$(( nummern + summe + anz - 1 ))
+    (( gesamt > w )) && { luecke=0; gesamt=$(( nummern + summe )); }
+    if (( gesamt > w )); then                         # zu schmal: die längsten Wörter kürzen
+        while (( gesamt > w )); do
+            k=0; for (( j = 1; j < anz; j++ )); do (( lw[j] > lw[k] )) && k=$j; done
+            (( lw[k] <= 1 )) && break
+            lw[k]=$(( lw[k] - 1 )); gesamt=$(( gesamt - 1 ))
+        done
+    fi
+    local extra=$(( w - gesamt )) frei=0
+    (( extra < 0 )) && extra=0
+    if (( ! luecke )); then frei=$(( extra < anz - 1 ? extra : anz - 1 )); extra=$(( extra - frei )); fi
+    for (( j = 0; j < anz; j++ )); do lw[j]=$(( lw[j] + extra / anz + (j < extra % anz ? 1 : 0) )); done
+    for (( j = 0; j < anz; j++ )); do
+        i=${tasten[j]}
+        __bh_pad "${namen[i]}" "${lw[j]}"
+        out+="${BH_RESET}${BH_FETT}F$(( i + 1 ))${BH_RESET}${BH_BALKEN}${REPLY}${BH_RESET}"
+        (( j < anz - 1 && (luecke || j < frei) )) && out+=" "
     done
     REPLY=$out
 }
@@ -325,6 +419,30 @@ __bh_entfernen() {
     printf '%s' "$out"
 }
 
+# ---- Fenstergröße geändert ---------------------------------------------------------
+# Das Terminal verschiebt oder bricht die alte Leiste beim Ziehen am Fenster um. Deshalb sofort
+# den unteren Bereich wegwischen und alles in der neuen Größe neu zeichnen.
+__bh_winch() {
+    (( BH_AKTIV )) || return 0
+    [[ $BH_IN_WINCH ]] && return 0
+    BH_IN_WINCH=1
+    if __bh_groesse; then
+        __bh_cursor
+        local L=$BH_L h=${BH_H:-1} von i out
+        von=$(( L - 2 * h - 2 )); (( von < 1 )) && von=1
+        out="${BH_E}[r"
+        for (( i = von; i <= L; i++ )); do
+            (( i == BH_ROW )) && continue              # die Eingabezeile stehen lassen
+            out+="${BH_E}[${i};1H${BH_E}[2K"
+        done
+        out+="${BH_E}[${BH_ROW};${BH_COL}H"
+        printf '%s' "$out"
+        BH_ALT_OBEN=""
+        __bh_zeichnen
+    fi
+    BH_IN_WINCH=""
+}
+
 # ---- Läuft vor jedem Prompt ---------------------------------------------------
 __bh_prompt() {
     local rc=$?
@@ -353,6 +471,52 @@ __bh_gefaehrlich() {
     [[ -n $BH_WARNUNG ]]
 }
 
+# Hinweiszeile: $1 = Bezeichnung (farbig), $2 = Text (bricht eingerückt um), $3 = Farbe
+__bh_hinweis() {
+    local i ein=$(( 2 + ${#1} + 1 ))
+    __bh_groesse
+    __bh_umbrechen "$2" $(( ${BH_C:-80} - ein - 1 ))
+    printf '  %s%s%s %s\n' "$3" "$1" "$BH_RESET" "${BH_ZEILEN[0]}"
+    for (( i = 1; i < ${#BH_ZEILEN[@]}; i++ )); do printf '%*s%s\n' "$ein" '' "${BH_ZEILEN[i]}"; done
+}
+
+# Vor dem Ausführen erklären, welche Passwort- oder Bestätigungsabfragen gleich kommen
+__bh_passwort_hinweise() {
+    local c=" $1 " t="Passwort:"
+    # sudo: fragt nach dem eigenen Anmelde-Passwort – außer es ist noch gemerkt
+    if [[ $c =~ [[:space:]\;\&\|\(]sudo[[:space:]] ]] && (( EUID != 0 )); then
+        if sudo -n true 2>/dev/null; then
+            __bh_hinweis "$t" "Admin-Rechte nötig. Dein Passwort ist noch gemerkt (sudo merkt es sich einige Minuten) – darum kommt diesmal keine Abfrage." "$BH_GELB"
+        else
+            __bh_hinweis "$t" "Admin-Rechte nötig. Gleich fragt sudo nach DEINEM Anmelde-Passwort. Beim Tippen sieht man keine Zeichen – das ist normal. Danach Enter drücken." "$BH_GELB"
+        fi
+    fi
+    if [[ $c =~ [[:space:]]passwd[[:space:]] ]]; then
+        __bh_hinweis "$t" "Erst wird das aktuelle Passwort abgefragt, dann zweimal das neue. Beim Tippen sieht man nichts." "$BH_GELB"
+    fi
+    if [[ $c =~ [[:space:]](adduser|useradd)[[:space:]] ]]; then
+        __bh_hinweis "$t" "Danach wird zweimal das Passwort für den NEUEN Benutzer abgefragt, dann ein paar Angaben (Name usw. – Enter überspringt)." "$BH_GELB"
+    fi
+    if [[ $c =~ [[:space:]](ssh|scp|ssh-copy-id|rsync)[[:space:]].*@ ]]; then
+        __bh_hinweis "$t" "Beim ersten Verbinden fragt ssh, ob du dem Rechner vertraust – mit yes bestätigen. Danach kommt das Passwort des Benutzers auf dem ANDEREN Rechner (unsichtbar beim Tippen)." "$BH_GELB"
+    fi
+    if [[ $c =~ [[:space:]]ssh-keygen[[:space:]] ]]; then
+        __bh_hinweis "$t" "Fragt nach dem Speicherort (Enter = Vorschlag übernehmen) und nach einer Passphrase zum Schützen des Schlüssels (Enter = keine)." "$BH_GELB"
+    fi
+    if [[ $c =~ nmcli.*--ask ]]; then
+        __bh_hinweis "$t" "Gleich wird das WLAN-Passwort abgefragt." "$BH_GELB"
+    fi
+    if [[ $c =~ show-password ]]; then
+        __bh_hinweis "Achtung:" "Das WLAN-Passwort wird gleich gut lesbar angezeigt – auf Zuschauer achten." "$BH_GELB"
+    fi
+    if [[ $c =~ [[:space:]](pkexec|udisksctl)[[:space:]] ]] || [[ $c =~ flatpak[[:space:]]+(update|install|uninstall) ]]; then
+        __bh_hinweis "$t" "Eventuell öffnet sich ein Fenster, das nach deinem Passwort fragt." "$BH_GELB"
+    fi
+    if [[ $c =~ git[[:space:]]+(push|pull|clone) ]]; then
+        __bh_hinweis "Anmeldung:" "Falls GitHub fragt: Benutzername eingeben und als Passwort einen Token (nicht das normale Passwort)." "$BH_GELB"
+    fi
+}
+
 __bh_ausfuehren() {
     local cmd=$1 inhalt name vorschlag wert q
     # Platzhalter <Name> oder <Name:Vorschlag> abfragen
@@ -372,13 +536,11 @@ __bh_ausfuehren() {
 
     if (( BH_SICHERHEIT )) && __bh_gefaehrlich "$cmd"; then
         local a
-        printf '  %s⚠ ACHTUNG:%s %s\n' "$BH_ROT" "$BH_RESET" "$BH_WARNUNG"
+        __bh_hinweis "⚠ ACHTUNG:" "$BH_WARNUNG" "$BH_ROT"
         read -r -n 1 -p "  Wirklich ausführen? [j = ja / N = nein] " a; echo
         [[ $a == [jJyY] ]] || { echo "  Nicht ausgeführt."; return 1; }
     fi
-    if [[ $cmd =~ (^|[\;\&\|][[:space:]]*)sudo[[:space:]] ]]; then
-        printf '  %sHinweis:%s Admin-Rechte nötig. Beim Passwort-Tippen sieht man keine Zeichen – das ist normal.\n' "$BH_GELB" "$BH_RESET"
-    fi
+    __bh_passwort_hinweise "$cmd"
     builtin history -s "$cmd"
     eval "$cmd"
 }
@@ -464,14 +626,11 @@ suche() {
         echo "  Tipp: ein anderes Wort probieren oder mit F8 die Befehle nach Themen durchblättern."
         return 1
     fi
-    local cw=0
-    for (( i = 0; i < ${#e_cmd[@]}; i++ )); do (( ${#e_cmd[i]} > cw )) && cw=${#e_cmd[i]}; done
-    (( cw > 40 )) && cw=40
+    __bh_spalte "${e_cmd[@]}"
     printf '\n  %sSuche: %s%s  ·  %d Treffer\n\n' "$BH_FETT" "$wort" "$BH_RESET" "${#e_cmd[@]}"
     [[ $treffer_art == teil ]] && printf '  %s(Nicht alle Wörter gefunden – hier die besten Teiltreffer.)%s\n\n' "$BH_GRAU" "$BH_RESET"
     for (( i = 0; i < ${#e_cmd[@]}; i++ )); do
-        __bh_pad "${e_cmd[i]}" "$cw"
-        printf '  %s%2d%s  %s%s%s  %s%s%s\n' "$BH_GELB" $(( i + 1 )) "$BH_RESET" "$BH_FETT" "$REPLY" "$BH_RESET" "$BH_GRAU" "${e_desc[i]}" "$BH_RESET"
+        __bh_listenzeile $(( i + 1 )) "${e_cmd[i]}" "${e_desc[i]}"
     done
     echo
     read -r -p "  Nummer wählen (Enter = abbrechen): " nr
@@ -525,12 +684,9 @@ liste() {
             [[ $taste == [nN] ]] && neu
             return 0
         fi
-        cw=0
-        for (( i = 0; i < ${#BH_E_CMD[@]}; i++ )); do (( ${#BH_E_CMD[i]} > cw )) && cw=${#BH_E_CMD[i]}; done
-        (( cw > 40 )) && cw=40
+        __bh_spalte "${BH_E_CMD[@]}"
         for (( i = 0; i < ${#BH_E_CMD[@]}; i++ )); do
-            __bh_pad "${BH_E_CMD[i]}" "$cw"
-            printf '  %s%2d%s  %s%s%s  %s%s%s\n' "$BH_GELB" $(( i + 1 )) "$BH_RESET" "$BH_FETT" "$REPLY" "$BH_RESET" "$BH_GRAU" "${BH_E_DESC[i]}" "$BH_RESET"
+            __bh_listenzeile $(( i + 1 )) "${BH_E_CMD[i]}" "${BH_E_DESC[i]}"
         done
         echo
         printf '  %sNummer%s = auswählen · %sn%s = neuer Befehl · %se%s = im Editor öffnen · %sEnter%s = zurück\n' \
@@ -591,19 +747,22 @@ __bh_paketverwaltung() {
 # Auswahlliste anzeigen: Arrays BH_M_TXT (Text) und BH_M_CMD (Befehl), Titel $1
 # Gibt die gewählte Nummer in REPLY zurück (leer = abgebrochen)
 __bh_menue() {   # $1 = Titel, $2 = kompakt (Befehl + Erklärung in einer Zeile)
-    local titel=$1 i nr cw=0
+    local titel=$1 i j nr
     printf '\n  %s%s%s\n\n' "$BH_FETT" "$titel" "$BH_RESET"
-    if [[ $2 == kompakt ]]; then
-        for (( i = 0; i < ${#BH_M_CMD[@]}; i++ )); do (( ${#BH_M_CMD[i]} > cw )) && cw=${#BH_M_CMD[i]}; done
-        (( cw > 40 )) && cw=40
-    fi
+    [[ $2 == kompakt ]] && __bh_spalte "${BH_M_CMD[@]}"
+    __bh_groesse
     for (( i = 0; i < ${#BH_M_TXT[@]}; i++ )); do
         if [[ $2 == kompakt ]]; then
-            __bh_pad "${BH_M_CMD[i]}" "$cw"
-            printf '  %s%2d%s  %s%s%s  %s%s%s\n' "$BH_GELB" $(( i + 1 )) "$BH_RESET" "$BH_FETT" "$REPLY" "$BH_RESET" "$BH_GRAU" "${BH_M_TXT[i]}" "$BH_RESET"
+            __bh_listenzeile $(( i + 1 )) "${BH_M_CMD[i]}" "${BH_M_TXT[i]}"
         else
-            printf '  %s%2d%s  %s\n' "$BH_GELB" $(( i + 1 )) "$BH_RESET" "${BH_M_TXT[i]}"
-            [[ -n ${BH_M_CMD[i]} ]] && printf '      %s%s%s\n' "$BH_GRAU" "${BH_M_CMD[i]}" "$BH_RESET"
+            if [[ ${BH_M_TXT[i]} == *$'\e'* ]]; then      # farbiger Text: nicht umbrechen
+                printf '  %s%2d%s  %s\n' "$BH_GELB" $(( i + 1 )) "$BH_RESET" "${BH_M_TXT[i]}"
+            else
+                __bh_umbrechen "${BH_M_TXT[i]}" $(( ${BH_C:-80} - 7 ))
+                printf '  %s%2d%s  %s\n' "$BH_GELB" $(( i + 1 )) "$BH_RESET" "${BH_ZEILEN[0]}"
+                for (( j = 1; j < ${#BH_ZEILEN[@]}; j++ )); do printf '      %s\n' "${BH_ZEILEN[j]}"; done
+            fi
+            [[ -n ${BH_M_CMD[i]} ]] && __bh_absatz 6 "${BH_M_CMD[i]}" "$BH_GRAU"
         fi
     done
     echo
@@ -663,9 +822,17 @@ aktualisieren() {
 }
 
 # ---- F7: Schnelltest -------------------------------------------------------------
-__bh_ok()      { __bh_pad "$1" 16; printf '  %s✔%s  %s %s\n' "$BH_GRUEN" "$BH_RESET" "$REPLY" "$2"; }
-__bh_warn()    { __bh_pad "$1" 16; printf '  %s⚠%s  %s %s\n' "$BH_GELB" "$BH_RESET" "$REPLY" "$2"; BH_HINWEISE=$(( BH_HINWEISE + 1 )); }
-__bh_info()    { __bh_pad "$1" 16; printf '  %s·%s  %s %s\n' "$BH_GRAU" "$BH_RESET" "$REPLY" "$2"; }
+__bh_testzeile() {   # $1 = Zeichen, $2 = Farbe, $3 = Bereich, $4 = Text (bricht in seiner Spalte um)
+    local i
+    __bh_groesse
+    __bh_pad "$3" 16
+    __bh_umbrechen "$4" $(( ${BH_C:-80} - 22 - 1 ))
+    printf '  %s%s%s  %s %s\n' "$2" "$1" "$BH_RESET" "$REPLY" "${BH_ZEILEN[0]}"
+    for (( i = 1; i < ${#BH_ZEILEN[@]}; i++ )); do printf '%22s%s\n' '' "${BH_ZEILEN[i]}"; done
+}
+__bh_ok()      { __bh_testzeile "✔" "$BH_GRUEN" "$1" "$2"; }
+__bh_warn()    { __bh_testzeile "⚠" "$BH_GELB"  "$1" "$2"; BH_HINWEISE=$(( BH_HINWEISE + 1 )); }
+__bh_info()    { __bh_testzeile "·" "$BH_GRAU"  "$1" "$2"; }
 
 schnelltest() {
     BH_HINWEISE=0
@@ -896,6 +1063,8 @@ __bh_pc=${PROMPT_COMMAND}
 while [[ $__bh_pc == *[\;[:space:]] ]]; do __bh_pc=${__bh_pc%?}; done
 PROMPT_COMMAND="${__bh_pc:+$__bh_pc; }__bh_prompt"
 unset __bh_pc
+
+trap '__bh_winch' WINCH
 
 BH_AKTIV=0
 (( BH_START_AN )) && BH_AKTIV=1
