@@ -30,7 +30,7 @@ Danach ein **neues** Terminal-Fenster öffnen. Admin-Rechte sind nicht nötig.
 | **F2** | Befehlshelfer ein- und ausschalten |
 | **F3** · `suche` | Befehle suchen, z. B. „wlan“, „festplatte voll“, „ordner löschen“ oder „ls“ |
 | **F4** · `neu` | Eigenen Befehl hinzufügen |
-| **F5** · `liste` | Eigene Befehle als Liste: ausführen, ändern, löschen – ohne Editor (für Profis auch im Editor) |
+| **F5** · `liste` | Eigene Befehle als Liste: Zahl = sofort ausführen, `b2` = Nr. 2 bearbeiten, `l2` = Nr. 2 löschen, `n` = neu |
 | **F6** · `aktualisieren` | Update-Menü: nur nachsehen, mit oder ohne Nachfrage (`-y`), inkl. Flatpak/Snap, Aufräumen, Reparieren |
 | **F7** · `schnelltest` | Kurzer Check: Festplatte, Arbeitsspeicher, Prozessor, Temperatur, Akku, Internet, Updates, Dienste |
 | **F8** · `themen` | Über 200 Befehle nach 14 Bereichen durchblättern |
@@ -98,6 +98,8 @@ Die Befehlssammlung ist auf Mint/Ubuntu/Debian (apt) ausgerichtet.
 GPL-3.0 – siehe [LICENSE](LICENSE). Ein Projekt von [Shyware](https://getshyware.com/) – freie Software, die Sie nicht beobachtet.
 
 ## Änderungen
+
+**0.2.3** – F5: Eine Zahl führt den Befehl sofort aus. Bearbeiten und Löschen direkt in der Liste mit b oder l vor der Zahl (z. B. `b2`, `l2`).
 
 **0.2.2** – Passt sich der Fenstergröße an: Listen brechen die Erklärung in ihrer eigenen Spalte um, lange Befehle bekommen eine eigene Zeile, die Leiste verteilt den Platz nach Wortlänge. Beim Ziehen am Fenster wird sofort neu gezeichnet. Genauere Passwort-Hinweise: sudo (inkl. „Passwort noch gemerkt“), passwd, neuer Benutzer, ssh, SSH-Schlüssel, WLAN, Passwort-Fenster, GitHub-Token.
 

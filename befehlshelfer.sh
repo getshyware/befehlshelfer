@@ -1,6 +1,6 @@
 # ---------------------------------------------------------------------------
 #  BEFEHLSHELFER – Schnellwahl für Terminal-Befehle (für Linux-Einsteiger)
-#  Version 0.2.2  ·  Lizenz: GPL-3.0
+#  Version 0.2.3  ·  Lizenz: GPL-3.0
 #
 #  Wird automatisch aus ~/.bashrc geladen (siehe install.sh).
 #
@@ -17,7 +17,7 @@
 [[ -n $BH_GELADEN ]] && return 0
 BH_GELADEN=1
 
-BH_VERSION="0.2.2"
+BH_VERSION="0.2.3"
 BH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BH_CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/befehlshelfer"
 BH_DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/befehlshelfer"
@@ -689,32 +689,36 @@ liste() {
             __bh_listenzeile $(( i + 1 )) "${BH_E_CMD[i]}" "${BH_E_DESC[i]}"
         done
         echo
-        printf '  %sNummer%s = auswählen · %sn%s = neuer Befehl · %se%s = im Editor öffnen · %sEnter%s = zurück\n' \
-            "$BH_GELB" "$BH_RESET" "$BH_GELB" "$BH_RESET" "$BH_GELB" "$BH_RESET" "$BH_GELB" "$BH_RESET"
+        printf '  %sZahl%s = ausführen · %sb%s+Zahl = bearbeiten (z. B. b2) · %sl%s+Zahl = löschen (z. B. l2)\n' \
+            "$BH_GELB" "$BH_RESET" "$BH_GELB" "$BH_RESET" "$BH_GELB" "$BH_RESET"
+        printf '  %sn%s = neuer Befehl · %se%s = im Editor öffnen · %sEnter%s = zurück\n' \
+            "$BH_GELB" "$BH_RESET" "$BH_GELB" "$BH_RESET" "$BH_GELB" "$BH_RESET"
         read -r -p "  › " wahl
+        wahl=${wahl// /}
+        local aktion=a
         case $wahl in
             "")    return 0 ;;
             n|N)   neu; continue ;;
             e|E)   __bh_editor; continue ;;
+            [bB][0-9]*) aktion=b; wahl=${wahl:1} ;;
+            [lL][0-9]*) aktion=l; wahl=${wahl:1} ;;
         esac
         if [[ ! $wahl =~ ^[0-9]+$ ]] || (( wahl < 1 || wahl > ${#BH_E_CMD[@]} )); then
             echo "  Ungültige Eingabe."; continue
         fi
         i=$(( wahl - 1 ))
-        printf '\n  %s%s%s\n  %s%s%s\n\n' "$BH_FETT" "${BH_E_CMD[i]}" "$BH_RESET" "$BH_GRAU" "${BH_E_DESC[i]}" "$BH_RESET"
-        read -r -n 1 -p "  a = ausführen · b = bearbeiten · l = löschen · Enter = zurück  " taste; echo
-        case $taste in
-            a|A)
+        case $aktion in
+            a)
                 __bh_ausfuehren "${BH_E_CMD[i]}"; return ;;
-            b|B)
-                echo "  Text ändern und Enter drücken (Pfeiltasten zum Bewegen):"
+            b)
+                printf '\n  %sBearbeiten:%s Text ändern und Enter drücken (Pfeiltasten zum Bewegen)\n' "$BH_FETT" "$BH_RESET"
                 read -e -r -p "  Befehl: "        -i "${BH_E_CMD[i]}"  c || continue
                 [[ -z $c ]] && { echo "  Leer gelassen – nichts geändert."; continue; }
                 read -e -r -p "  Was macht er? "  -i "${BH_E_DESC[i]}" d
                 read -e -r -p "  Suchwörter: "    -i "${BH_E_KW[i]}"   k
                 __bh_zeile_ersetzen "${BH_E_NR[i]}" "$c ## $d ## $k"
                 echo "  ${BH_GRUEN}Geändert.${BH_RESET}" ;;
-            l|L)
+            l)
                 read -r -n 1 -p "  „${BH_E_CMD[i]}“ wirklich aus deiner Liste löschen? [j/N] " taste; echo
                 if [[ $taste == [jJyY] ]]; then
                     __bh_zeile_ersetzen "${BH_E_NR[i]}" ""
